@@ -1,0 +1,1085 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>SKSv2 - Ujian Pilihan Ganda</title>
+  <link rel="icon" href="https://cdn.pixabay.com/photo/2017/06/21/18/44/exam-2428208_960_720.png">
+  <!-- Bootstrap -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <!-- SweetAlert2 -->
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <!-- jsPDF -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <!-- confetti -->
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js"></script>
+
+  <style>
+    :root{
+      --accent:#0d6efd;
+      --card-radius:14px;
+    }
+    body{
+      background:#f6f7fb;
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      padding-bottom:80px;
+    }
+
+    /* Watermark */
+    .watermark{
+      position:fixed;
+      top:50%;
+      left:50%;
+      transform:translate(-50%,-50%);
+      font-size:3rem;
+      color:rgba(0,0,0,0.06);
+      pointer-events:none;
+      user-select:none;
+      z-index:9999;
+      text-align:center;
+      white-space:nowrap;
+    }
+
+    /* Card */
+    .card-quest{
+      border-radius:var(--card-radius);
+      box-shadow:0 6px 18px rgba(13,38,76,0.06);
+    }
+
+    /* Footer */
+    footer{
+      position:fixed;
+      left:0;
+      bottom:0;
+      width:100%;
+      background:#212529;
+      color:#fff;
+      padding:10px 12px;
+      text-align:center;
+      font-size:14px;
+    }
+
+    /* Mobile optimized controls */
+    .choice-btn{
+      width:100%;
+      text-align:left;
+      border-radius:10px;
+      padding:12px 14px;
+      margin-bottom:8px;
+      border:1px solid rgba(0,0,0,0.06);
+      background:#fff;
+    }
+    .choice-btn input{ margin-right:10px; }
+
+    .small-muted{ font-size:0.9rem; color:#6c757d; }
+
+    @media (min-width:768px){
+      .container-main{ max-width:720px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="watermark">SKSv2 by Oski</div>
+
+  <div class="container container-main py-4">
+    <h3 class="text-center mb-3 fw-bold">Ujian Pilihan Ganda</h3>
+
+    <!-- IDENTITAS -->
+    <div id="identitasCard" class="card card-quest p-3 mb-3">
+      <div class="mb-2 small-muted">Isi identitas sebelum memulai</div>
+      <input id="inputName" class="form-control mb-2" placeholder="Nama (wajib unik)" />
+      <input id="inputClass" class="form-control mb-2" placeholder="Kelas" />
+      <input id="inputMajor" class="form-control mb-3" placeholder="Jurusan" />
+      <div class="d-flex gap-2">
+        <button id="btnStart" class="btn btn-primary w-100">Mulai Ujian</button>
+      </div>
+      <div class="small-muted mt-2">Pastikan nama belum pernah dipakai sebelumnya.</div>
+    </div>
+
+    <!-- PROGRESS & TIMER -->
+    <div id="examArea" class="d-none">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <div class="small-muted">Soal <span id="qIndex">1</span> / <span id="qTotal">50</span></div>
+        <div class="small-muted">⏳ <span id="timer">30:00</span></div>
+      </div>
+      <div class="progress mb-3" style="height:10px;">
+        <div id="progressBar" class="progress-bar" role="progressbar" style="width:0%"></div>
+      </div>
+
+      <!-- KARTU SOAL -->
+      <div id="questionCard" class="card card-quest p-3 mb-3">
+        <div id="questionText" class="mb-3 fw-semibold"></div>
+        <div id="choicesArea"></div>
+
+        <div class="d-flex justify-content-between mt-3">
+          <button id="prevBtn" class="btn btn-outline-secondary">Kembali</button>
+          <div class="d-flex gap-2">
+            <button id="saveBtn" class="btn btn-light">Simpan</button>
+            <button id="nextBtn" class="btn btn-primary">Lanjut</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- HASIL -->
+    <div id="resultArea" class="d-none">
+      <div class="card p-3 card-quest">
+        <h5 class="fw-bold">Hasil Ujian</h5>
+        <div class="mt-2">
+          <div><b>Nama:</b> <span id="resName"></span></div>
+          <div><b>Kelas:</b> <span id="resClass"></span></div>
+          <div><b>Jurusan:</b> <span id="resMajor"></span></div>
+          <div class="mt-2"><b>Jawaban Benar:</b> <span id="resCorrect"></span></div>
+          <div><b>Jawaban Salah:</b> <span id="resWrong"></span></div>
+          <div class="mt-2"><h4>Nilai: <span id="resScore"></span></h4></div>
+        </div>
+
+        <div class="d-flex gap-2 mt-3">
+          <button id="btnPdf" class="btn btn-success">Unduh PDF</button>
+          <button id="btnWA" class="btn btn-primary">Kirim ke WhatsApp</button>
+          <button id="btnRestart" class="btn btn-outline-secondary">Mulai Baru</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <footer>SKSv2 by Oski</footer>
+
+<script>
+/*
+  Mobile-friendly single-file exam app
+  - 50 soal sudah diisi
+  - nama unik (disimpan di localStorage "sks_used_names")
+  - timer 30 menit
+  - scoring: benar=20, salah=5.5 (unanswered not counted)
+  - result can be downloaded as PDF (footer SKSv2 by Oski)
+  - result can be sent to WhatsApp (open wa.me link)
+  - welcome & closing romantic messages (SweetAlert2) with student's name
+  - confetti on closing message
+*/
+
+const QUESTIONS = [
+  {
+    q: `Read the text below to answer questions 1-3. <br>
+Mr. and Mrs. Jones come home from office at 6:00 every afternoon. Because they were gone all day, their dog Cody was happy to see them. He ran around and around them. He even jumped up and down. Mr. Jones and Cody took a walk together while Mrs. Jones made dinner. They ate a nice meal. Cody even got a special treat. After dinner, Mr. and Mrs. Jones sat down to watch TV. Cody sat down next to them. Mrs. Jones patted Cody and they all looked happy.<br>
+
+1. Why do you think Cody got a special treat?`,
+    o: ["Because he was well-behaved.","Because he slept soundly.","Because he stole it.","Because he finished his homework on time.","Because he barked"],
+    a: "a"
+  },
+  {
+    q: "2. Why do you think Cody needed a walk right away?",
+    o: ["Because he needed to shop.","Because he needed to fish.","Because he needed to hunt.","Because he needed to go to the bathroom.","Because he needed to get some fresh air."],
+    a: "e"
+  },
+  {
+    q: "3. Where were Mr. and Mrs. Jones all day?",
+    o: ["in the living room","at work","Shopping","on vacation","going for a picnic"],
+    a: "b"
+  },
+  {
+    q: "4. Sharks are marine animals ..... at the top of the ocean’s food chain for million of years.",
+    o: ["That have lived","Which have lived","When have lived","That lived","Where have lived"],
+    a: "a"
+  },
+  {
+    q: "5. To lead a well balanced life, you need to have other interest .....",
+    o: ["And","Besides","On","Beside","Between"],
+    a: "b"
+  },
+  {
+    q: "6. The ballot box ..... by an opposition in order to avoid being eliminated.",
+    o: ["Might be stolen","Might steal","Would be stolen","Might have been stolen","Will steal"],
+    a: "d"
+  },
+  {
+    q: "7. The theory of continental Drift assumes that there ..... long term climatic changes in many areas during the past.",
+    o: ["Must have been","Must","Might have","Must be","Must have"],
+    a: "a"
+  },
+  {
+    q: "8. 'It is being debated by the prime minister', told John. John told that it ..... by the prime minister.",
+    o: ["Was being debated","Is debated","Debates","Is being debated","Has been being debated"],
+    a: "a"
+  },
+  {
+    q: "9. The professor is seeking to establish the nature of the changes in the ..... of the area since it became industrialized.",
+    o: ["Ecological","Ecosystem","Ecologically","Ecology","Ecologist"],
+    a: "d"
+  },
+  {
+    q: "10. You are driving too .....",
+    o: ["Fast","Fasten","Fastly","Fastest","Faster"],
+    a: "a"
+  },
+  {
+    q: "11. If you ..... Hard, you will succeed.",
+    o: ["Will try","Try","Tried","Had tried","Trying"],
+    a: "b"
+  },
+  {
+    q: "12. He said that he .... the city.",
+    o: ["Visits","To visit","Visit","Is visiting","Visited"],
+    a: "e"
+  },
+  {
+    q: "13. Which of these sentence is correct?",
+    o: ["He drinks with his friends often tea.","He often drinks tea with his friends.","With his friends often he drinks tea.","He drinks often tea with his friends.","He drinks with his friends tea often."],
+    a: "b"
+  },
+  {
+    q: `Tangkuban Perahu<br>
+Dayang Sumbi was exiled in the jungle, because she was unmarried but pregnant. She gave a birth to a baby boy and named him Sangkuriang.
+One day he went hunting with his dog, si Tumang. In the bush he saw a pig, Wayungyang. He wanted to shoot Wayungyang but si Tumang hindered him. He was angry at it and killed it, and then took its heart home. When he told that it was si Tumang’s heart, she was very angry and hit Sang Kuriang’s head with a spoon. And he ran away and left his mother to the east. He did not know himself and forgot his name. He was about 16 years of age.<br>
+After a long time Sang Kuriang came back to the jungle where his mother lived. She looked younger than her age, so Sang Kuriang fell in love with her. "Will you marry me?" one day he asked her. But Dayang Sumbi refused because she recognized that he was her son. He insisted to marry her and Dayang Sumbi asked two marriage settlements. One, he had to dam Citarum river, and two, had to make a boat in one night.<br>
+Sang Kuriang almost finished his work but Dayang Sumbi cheated him. He was angry and kicked the boat. The boat fell upside down on the peak of mountain. It was known Tangkuban Perahu, at the northern of Bandung, West Java.<br>
+
+14. Who is the main character of the story above?`,
+    o: ["Tumang","Sangkuriang","Dayang Sumbi","Sangkuriang’s father","Tumang’s mother"],
+    a: "c"
+  },
+  {
+    q: "15. Why did Dayang Sumbi refuse Sangkuriang proposal?",
+    o: ["Because she didn’t love him","Because Sangkuriang was ugly","Because Sangkuriang was not rich","Because she had a husband","Because she recognized that he was her son"],
+    a: "e"
+  },
+  {
+    q: "16. Where is the legend from?",
+    o: ["East Java","West Java","Central Java","North Java","South Sumatra"],
+    a: "b"
+  },
+  {
+    q: "17. '... And then took its heart home.' (paragraph 2). The bold word refers to .....",
+    o: ["Wayungyang","Pig","Bush","Hindered","Tumang"],
+    a: "e"
+  },
+  {
+    q: "18. I am glad so many people have passed the test. In fact, there were ..... who haven’t.",
+    o: ["Little","A little","Few","A few","Many"],
+    a: "c"
+  },
+  {
+    q: "19. He ..... me for dinner last week.",
+    o: ["Did not invite","Doesn’t invite","Is inviting","Was inviting","To inviting"],
+    a: "a"
+  },
+  {
+    q: "20. There are not ..... apples left.",
+    o: ["Any","Some","Much","Little","Less"],
+    a: "a"
+  },
+  {
+    q: "21. The following sentence is the expression to offer a help ...",
+    o: ["No, Thanks","May i help you ?","Yes , Please","Thank you very much",""],
+    a: "b"
+  },
+  {
+    q: "22. .......like a cup of coffee?",
+    o: ["Should i","Do i","Can i","Would you",""],
+    a: "d"
+  },
+  {
+    q: "23. If I .... wings, I would fly around the world.",
+    o: ["Have","Has","Had","Having",""],
+    a: "c"
+  },
+  {
+    q: "24. A : you seem to be busy. May i give you a hand?<br>nB : Oh, no thank you. I can do it myself.<br>nThe sentence 'May i give you a hand?' is an expression of...",
+    o: ["Anticipating help","Offering help","Asking for help","Expecting help",""],
+    a: "b"
+  },
+  {
+    q: "25. If Budi had asked me, I _____ emailed the documents.",
+    o: ["Will have","Has","Will","Would have",""],
+    a: "d"
+  },
+  {
+    q: "26. If I.....a lot money, I will.....to london (Type 1)",
+    o: ["Has - Go","Have - Go","Have - Goes","Has - Goes",""],
+    a: "b"
+  },
+  {
+    q: "27. Extended Family in indonesia is .....",
+    o: ["Keluarga bahagia","Keluarga kecil","Keluarga besar","Keluarga diperpanjang",""],
+    a: "c"
+  },
+  {
+    q: "28. Tanggal jatuh tempo in english is ...",
+    o: ["Date","Due month","Dated","Due dates",""],
+    a: "d"
+  },
+  {
+    q: "29. 'Can I help you, Miss?' The underlined sentence is the expression of .........",
+    o: ["Asking for a helping","Offering service /help","Offering a thing","Giving opinion",""],
+    a: "b"
+  },
+  {
+    q: "30. If I had …. you were coming, I would have prepared a delicious meal.",
+    o: ["Know","Known","Knew","Knowed",""],
+    a: "b"
+  },
+  {
+    q: `31-35: Read the text about Ki Hadjar Dewantoro.<br>
+Ki Hadjar Dewantoro, original name Raden Mas (Lord) Suwardi Surjaningrat (born May 2, 1889, Yogyakarta; died April 26, 1959, Yogyakarta), founder of the Taman Siswa school system, an influential and widespread network of schools that encouraged modernization but also promoted indigenous Indonesian culture.<br>
+Dewantoro was born into a noble family of Yogyakarta and attended a Dutch-sponsored medical school but failed to complete the course. Active in the nationalist cause, he belonged to a faction favouring direct action and the use of Western methods to destroy the power of the Dutch. He was also a member of the Bandung chapter of Sarekat Islām (“Islamic Association”) and a founder of the Socialist Indische Partij (“Indies Party”). An article he wrote during this period, "If I Were a Netherlander," published in the Indische Partij’s De Express, led to his exile to the Netherlands between 1913 and 1918.<br>
+
+31. What was Dewantoro's motivation?`,
+    o: ["To fight Dutch colonial rule","To strengthen Indonesian","To promote Indonesian culture","To emphasize traditional skills",""],
+    a: "a"
+  },
+  {
+    q: "32. Why was Ki Hadjar Dewantoro exiled to the Netherlands?",
+    o: ["Because of his article in the Indische Partij’s De Express","Due to his activities in the socialist Indische Partij","Because he was a member of Sarekat Islam","Because he was born into a noble family",""],
+    a: "a"
+  },
+  {
+    q: "33. What IS NOT TRUE about Taman Siswa?",
+    o: ["Ki Hajar Dewantoro was founder of Taman Siswa","The 1st Taman Siswa was established in 1922","In 1930 the Dutch colonial government subsidized Taman Siswa","Western subject was prohibited for Taman Siswa",""],
+    a: "d"
+  },
+  {
+    q: "34. 'Acclaimed' has the closest meaning with ...",
+    o: ["Praised","Criticized","Announced","Declared",""],
+    a: "d"
+  },
+  {
+    q: "35. The correct sentence to express a suggestion is . . . . .",
+    o: ["If you want to be healthy, consume enough vitamin.","If you want to be a better person, you have to have a positive attitude.","If you want a better view, why don't you get to the rooftop.","If I have a lot of money, I will move to Switzerland.",""],
+    a: "a"
+  },
+  {
+    q: "36. The sentence above is the form of . . . . . .",
+    o: ["If clause + suggestion","If clause + general truth","If clause + imperative","If clause + reminder",""],
+    a: "a"
+  },
+  {
+    q: "37. Mr. Win : Hello, Miss Wilis. Would you like a cup of coffee? I'm just making some.<br>Miss Wilis : Oh, yes please. That would be lovely.<br>The underlined 'Oh, yes please. That would be lovely' expression expresses ...",
+    o: ["Offering something","Offering help","Refusing an offer","Accepting an offer",""],
+    a: "d"
+  },
+  {
+    q: "38. Choose the following sentence with expression of hope…..",
+    o: ["I need a nice house","I would like to have a nice house","Hopefully I have nice house","I like a new house",""],
+    a: "c"
+  },
+  {
+    q: "39. Arrange the following sentences into a good paragraph of procedure text.<br>1. Add the coconut milk, stir, continue simmer to enhance flavor.<br>2. Fry the grinded spices with 2 spoons of vegetable oil.<br>3. Serve your white chicken curry while hot.<br>4. Boil chicken. Allow 2 cups of broth to remain in the pot.<br>5. Add the spices into the boiled chicken; turn to low heat until it is tender.<br>Choose the correct answer:<br>",
+    o: ["4 – 2 – 5 – 1 – 3","4 – 5 – 1 – 2 – 3","2 – 4 – 5 – 1 – 3","2 – 5 – 1 – 2 – 3",""],
+    a: "c"
+  },
+  {
+    q: `Text: The Lion and The Mouse<br>
+Once when a lion was asleep, a little mouse began running up and down upon him; this soon awoke the lion, who placed his huge paw upon him, and open his big jaws to swallow him. "Pardon, o King," cried the little mouse, "Forgive me this time, I shall never forget it; perhaps I may be able to do you a good turn some of these days."
+The lion was so tickled at the idea of the mouse being able to help him. Then, he lifted his paw and let him go.
+Sometime after, the lion was caught in a trap. Some hunters, who wanted to carry him alive to the king, tied him to a tree while they went in search of a wagon to carry him in. Just then, the little mouse happened to pass by and see the sad plight in which the lion was. The little mouse went up to him and soon gnawed away the ropes that bounded the king of beasts. Soon after the little mouse had finished gnawing away the ropes, he asked the lion to run away.<br>
+
+40. What is the purpose of the text?`,
+    o: ["To entertain the readers","To persuade the readers that something should or should not be the case.","To inform the readers about the events of the day which are considered newsworthy","To explain something","To present at least two points of view about an issue."],
+    a: "a"
+  },
+  {
+    q: "41. What did the little mouse do to prove his words?",
+    o: ["He would never forget the lion","He tried hard to help the lion free","He run up and down upon the lion","He asked for apology to the king of beast.","He tied the lion to the tree so that the hunters could carry him"],
+    a: "b"
+  },
+  {
+    q: "42. Paragraph three mainly tells us that….",
+    o: ["The little mouse asked forgiveness.","The hunters carried the lion alive to the king.","The lion was tied to a tree by the hunters.","The little mouse could prove that he could help the lion.","From the first, the lion believed in what the little mouse said."],
+    a: "d"
+  },
+  {
+    q: "43. What is the moral value of the text?",
+    o: ["Don’t look at someone because of his clothes","It is best for prepare for the days of necessity.","Common people may prove great ones.","United we stand, divided we fall","Honestly begins at home"],
+    a: "b"
+  },
+  {
+    q: `Text: Precipitation and Its Variations<br>
+Rain is one type of precipitation or natural phenomena where water falls from the clouds in various forms. Precipitation is a part of water cycle that begins from droplets of water. It occurs when the droplets of water which have the size bigger that 0.5 mm fall from the clouds. Precipitation happens when the water falls from the clouds in the form of water or droplets like rain, and it can also be in other forms such as hail and snow. Precipitation comes from vaporized water that is brought by the wind and formed clouds. When it hits mountainous area or when the density becomes very high, the vaporized water drops into a rainfall. When the size of the droplets is about 0.2mm - 0.45mm, it is called drizzle. The differences of precipitation are caused by various factors such as temperature and climate.<br>
+
+44. The topic of the text is ....`,
+    o: ["When the precipitation happens","What is precipitation and its varied forms","When the droplets of water vapor in the air","When water droplets smaller than 0.5mm fall from the clouds","When water droplets with the size around 0.2-0.45mm fall from the clouds"],
+    a: "b"
+  },
+  {
+    q: "45. The explanation of the topic begins from the ... sentence.",
+    o: ["When the precipitation happens","What is precipitation and its varied form","When the droplets of water vapor in the air","When water droplets smaller than 0.5mm fall from the clouds","When water droplets with the size around 0.2-0.45mm fall from the clouds"],
+    a: "b"
+  },
+  {
+    q: `Text: Sunset<br>
+Sunset is everyday’s moment when the sun disappears below the western horizon. Sunset happens because of Earth’s rotation. Sunset is also known as sundown. However, sunset is different with dusk. Dusk is the time when sky becomes dark. Twilight is the period between sundown and dusk. Sunset usually creates intense orange and red colors around the sky. Sunset time varies along the year. For example, in winter and spring, sunsets come later every day and the days become longer. It depends on the position of Earth.<br>
+
+46. The opposite word of word later in the text is ....`,
+    o: ["already","Sooner","during","future","after"],
+    a: "b"
+  },
+  {
+    q: `47. Nisa : Have you found a job?<br>
+Anis : Not yet. Finding a job is hard at present time.<br>
+Nisa : I don’t think so. You should check some job vacancy. Let me help you.<br>
+Anis : You don’t need to. I have already looked for a long time.<br>
+Nisa : Hey, look at this job vacancy. Medika Chemist needs two pharmacists. They are very welcome to any applicants who do not have experience for learning while working. I think it is suit on you.<br>
+Anis : Really?<br>
+Nisa : Yes. The company is also not far from your house.<br>
+Anis : When is the deadline?<br>
+Nisa : Tomorrow.<br>
+Anis : I’m doubt. I guess they have already received a lot of applicants.<br>
+Nisa : Don’t too much think about it. Just send your application letter. Wish you luck.<br>
+
+They are talking about ....`,
+    o: ["Job vacancy","Newspaper","Applicants","Website","School"],
+    a: "a"
+  },
+  {
+    q: `Text: Last holiday I went to Paris. I visited museums and sat in public gardens. A friendly waiter taught me a few words of French. Then, he lent me a book. I read a few lines, but I did not understand a word. Every day, I thought about postcards. My holidays passed quickly, but I did not send any cards to my friends. On the last day I made a big decision, I got up early and bought thirty-seven cards. I spent the whole day in my room, but I did not write a single card!<br>
+
+48. "Then, he lent me a book." Whom does "he" refer to?`,
+    o: ["French tourist","Annoying waiter","A friendly tourist","A nice waiter","An old man"],
+    a: "d"
+  },
+  {
+    q: "49. Whom did the writer meet in Paris?",
+    o: ["A man that take him to French.","A man that gave him thirty-seven cards","A man that lent him a book.","A man that worked in museum","A man that give him a job."],
+    a: "c"
+  },
+  {
+    q: "50. 'I read a few lines...' what does the underlined phrase mean?",
+    o: ["Words in a postcard","Texts on the book.","Museum guiding","Garden’s rules.","Menu."],
+    a: "b"
+  },
+  {
+    q: `Dialogue:<br>
+Mr. Bean : "Hello, Miss. Smith. Would you need my help? You are so busy."<br>
+Miss Smith : "Oh, yes please, that would be lovely."<br>
+Mr. Bean : "How do you take it?"<br>
+Miss Smith : "I use shovel"<br>
+Mr. Bean : "Here you are."<br>
+Miss Smith : "Thank you."<br>
+
+51. The underlined expression...`,
+    o: ["Offering something","Offering help","Accepting an offer","Declining an offer","Refusing an offer"],
+    a: "b"
+  },
+  {
+    q: `52. Dany : "Good morning Jane, do you want my help?"<br>
+Jane : "Oh, great!"<br>
+Dany : "Thank you"<br>
+Jane : "You're welcome."<br>
+The suitable expression to complete the dialogue is…<br>`,
+    o: ["I'd love one","No thanks","Don't bother","Never mind","Not for me"],
+    a: "a"
+  },
+  {
+    q: `Dialogue (53-55):<br>
+Nephew : "Where are doing Uncle?"<br>
+Uncle : "I'm waiting Taxi?"<br>
+Nephew : "By the way, What can I do for you Uncle?"<br>
+Uncle : "Please call the taxi"<br>
+Nephew : "OK. I will call it for you? By the way, Where do you go Uncle?"<br>
+Uncle : "I will go to office"
+(a few minutes the taxi came)<br>
+Nephew : "Can I bring the bag?"<br>
+Uncle : "Yes, please. Thanks advance"<br>
+Nephew : "Don't mention it. Take care Uncle"<br>
+
+53. The underlined sentence express…`,
+    o: ["Asking help","Giving help","Offering help","Refusing an offer","Accepting an offer"],
+    a: "c"
+  },
+  {
+    q: "54. Why does uncle wait a taxi?",
+    o: ["He goes to office","He sees his in nephew","He needs it in hurry","He gets sick","He come back from office"],
+    a: "a"
+  },
+  {
+    q: "55. Who call the taxi?",
+    o: ["Nephen","Uncle","Both of them","None of them","No body"],
+    a: "a"
+  },
+  {
+    q: `56. Indry : "You are so pale, are you sick?..."<br>
+Putry : "Sure. It's very kind of you. Thanks."<br>
+The suitable expression to complete the dialogue is…<br>`,
+    o: ["Would you like me to help you?","Would I like to help me?","Would you like to help me?","Would you like to bring me?","Could you bring me?"],
+    a: "a"
+  },
+  {
+    q: `57. Andy : "Shall I bring your bags to you house?"<br>
+Boby : "Yes, please!"<br>
+The word "yes" has meaning…<br>`,
+    o: ["Offering something","Offering help","Accepting an offer","Declining an offer","Refusing an offer"],
+    a: "c"
+  },
+  {
+    q: `Dialogue (58-59):<br>
+Guest : "Excuse me, but....?"<br>
+Staff : "Of course Ma'am. What can I do for you?"<br>
+Guest : "Someone just stole my purse off my shoulder outside the hotel"<br>
+Staff : "Are you OK?"<br>
+Guest : "Yes, just shaken up a bit."<br>
+Staff : "Why don't you sit down here and I'll call the police for you."<br>
+Guest : "Thank you; I appreciate you help."<br>
+Guest : "I don't understand what the taxi driver is trying to say. Could you translate for me?"<br>
+Staff : "Of course sir, I'd be delighted to help."<br>
+
+58. The suitable answer to complete the dialogue is…`,
+    o: ["Could I help you","Can you help me","May you need my favor","Would you need my help","No, thanks"],
+    a: "b"
+  },
+  {
+    q: "59. 'Of course Ma’am, what can I do for you?' What does the sentence mean?",
+    o: ["Offering a help","Refusing a help","Declining an offer","Accepting an offer","Refusing a help"],
+    a: "a"
+  },
+  {
+    q: `60. "Oh. Yes please, that would be Lovely."
+The underlined expression expresses…`,
+    o: ["Offering something","Offering help","Accepting an offer","Declining an offer","Refusing an offer"],
+    a: "c"
+  },
+  {
+    q: `Dialogue:<br>
+Dany: "Good morning jane, do you want help me?"<br>
+Jane: "..................."<br>
+Dany: "Thank you."<br>
+Jane: "You're welcome"<br>
+
+61. The suitable expression to complete the dialogue is…`,
+    o: ["Of course, I can","No thanks","Don't bother","Never mind","Not for me"],
+    a: "a"
+  },
+  {
+    q: "62. Andy : 'Shall I carry your luggage to your apartment?' 'carry' similar with...",
+    o: ["Borrow","Bring","Drop","Dodge","Leave"],
+    a: "b"
+  },
+  {
+    q: `63. Indry : "The box you brought looks very heavy.... "<br>
+Putry : "Sure. It's very kind of you. Thanks."<br>
+The suitable expression to complete the dialogue is…<br>`,
+    o: ["Would you like me to help you?","Would I like to help me?","Would you like to help me?","Would you like to bring it for me?","Could you bring it for me?"],
+    a: "a"
+  },
+  {
+    q: `64. Andry : "Your cupboard looks heavy. Would I help you?"<br>
+Sintya : "........................Thanks a lot."<br>
+The suitable expression to complete the dialogue is…<br>`,
+    o: ["I'd love to but I don't think it is better","I'm really sorry. I can do it by myself","Well, I'm not sure we can","What a great idea!","Not for me, thanks"],
+    a: "d"
+  },
+  {
+    q: `65. Bryan : "Nugy, where are you?"<br>
+Nugy : "I'm in the house. What's matter?"<br>
+Bryan : "Oh ............. "<br>
+Nugy : "I'd like to help you. For what?"<br>
+
+Complete the dialogue above with suitable expression…`,
+    o: ["Would you like some help?","Sorry, I can't help you","Could I possibly ask you to help me?","Let me help you","No, you don't need to help"],
+    a: "c"
+  },
+  {
+    q: "66. 'Don't bother yourself. Thanks.' means?",
+    o: ["Asking help","Giving help","Offering help","Refusing an offer","Accepting an offer"],
+    a: "d"
+  },
+  {
+    q: `67. Elsa: "Will you me to build a snowman?"<br>
+Olaf: "Yes, of course............ ."<br>
+The correct sentence to complete the dialogue is…<br>`,
+    o: ["I won't","I will","I will not","Will I?","Shall I?"],
+    a: "b"
+  },
+  {
+    q: `68-69: Dialogue<br>
+Mr. Iqbal : "Andy, come here please!"<br>
+Andy : "Yes, sir. I'm coming."<br>
+Mr. Iqbal : "(18)....................... the goods to the shop, pleasure?"<br>
+Andy : "With pleasure, Sir."<br>
+Mr. Iqbal : "Don't forget to put into the correct case!"<br>
+Andy : "(19).........................,Sir."<br>
+Mr. Iqbal : "Thanks."<br>
+
+68. Choose the correct start`,
+    o: ["Can you bring","Can I bring","May I bring","Don't bring","I would like to bring"],
+    a: "a"
+  },
+  {
+    q: "69. Choose Andy's reply",
+    o: ["Sorry, I can't","I wish I could help you","I'm busy","I need some help","Don't worry"],
+    a: "e"
+  },
+  {
+    q: `70. Boy : You will attend the scout activity this afternoon, won't you?<br>
+Girl : I'd love too, but my motorcycle is being repaired at the moment.<br>
+
+What will the boy likely respond?`,
+    o: ["Are you certain about the information?","Don't worry, I'll fetch you at 2 P.M","I'm dissatisfied with the last activity","I agree if we attend the activity together","Poor you"],
+    a: "b"
+  },
+  {
+    q: `71. Boy : Hey, what are you doing?<br>
+Girl : I'd like to take the book on the top of the shelf, but I can't reach it.<br>
+Boy : Which book?<br>
+Girl : That one. It's entitled Creative Ideas.<br>
+Boy : …….<br>
+How will the boy likely respond?`,
+    o: ["Don't worry. I'll take it for you","I think the book is interesting to read","I believe many people will read the book","I am proud of having a friend who likes reading","I've read the book"],
+    a: "a"
+  },
+  {
+    q: `Dialogue:
+Man: Let me carry your luggage, Ma'am.<br>
+Woman: Thank you. Here's your tip.<br>
+Man: Thank you, Ma'am. Have a nice stay.<br>
+
+72. What does the man offer?`,
+    o: ["Carry the bandage","Prepare the schedule","Tell the receptionist","Carry the luggage","Book a flight ticket"],
+    a: "d"
+  },
+  {
+    q: "73. Where does the dialogue take place?",
+    o: ["At the post office","At the airport","At the bank","At the hotel","At school"],
+    a: "d"
+  },
+  {
+    q: `74. "…. Make our lives cheerful."
+What is the opposite meaning of the “cheerful”?`,
+    o: ["Jolly","Woeful","Cozy","Lithe","Shrill"],
+    a: "b"
+  },
+  {
+    q: `75. Chorul: "I wish i knew about electricity."<br>
+That sentence means Chorul...`,
+    o: ["know","knew","has known","do not know","does not know"],
+    a: "e"
+  },
+  {
+    q: `76. If I knew how to play badminton, I would join the badminton club. This sentence means….`,
+    o: ["I can play badminton","I join the badminton club","I don't know how to play badminton","I play badminton in the badminton club","I don't know the badminton club"],
+    a: "c"
+  },
+  {
+    q: `77. We would get the tickets, ...`,
+    o: ["weren't there so much rush at the cinema","because there were so much rush at the cinema","there were not so much rush at the cinema","if there isn't so much rush at the cinema","although there were so much rush at the cinema"],
+    a: "a"
+  },
+  {
+    q: `78. Fortunately you assisted to push the car. If you hadn't helped him, he...with you.`,
+    o: ["will get angry","would be angry","would have gotten angry","should angry","would get angry"],
+    a: "c"
+  },
+  {
+    q: `79. If Rani were not busy at the moment, she would go out with me, said Maria.
+From Maria's utterance we know that Rani...with her.`,
+    o: ["goes","went","didn't go","goes","doesn't go"],
+    a: "e"
+  },
+  {
+    q: `80. You...the job if you were not late to the interview.`,
+    o: ["would get","would be gotten","would have gotten","would have been gotten","will get"],
+    a: "b"
+  },
+  {
+    q: `81. If we don't hurry, the meeting...by the time we get there.`,
+    o: ["would have started","will have started","will be start","will start","would start"],
+    a: "d"
+  },
+  {
+    q: `82. If I had a lot of time, I would study Germany. From this sentence we know that...`,
+    o: ["I have a lot of time, so I study Germany","I studied Germany because I had a lot of time","I want to study Germany because I have a lot of time","I would like to study Germany, but I don't have much time","I had no time to study Germany"],
+    a: "d"
+  },
+  {
+    q: `83. " …. to achieve utmost success in your hand"
+What does the "utmost" mean?`,
+    o: ["Possible","Absolute","Satisfying","Permanent","Reasonable"],
+    a: "a"
+  },
+  {
+    q: `Text: Friend give us the courage to lift the darkness in our heart, give us light to keep moving, show us the amazing world and make our lives cheerful.
+
+84. What is the message of the above caption?`,
+    o: ["It shows the beauty of the word","It persuades the readers to be brave","It shows the value of friends","It motivates the readers to do better","It shows how important our lives are"],
+    a: "c"
+  },
+  {
+    q: `85. "Cheerful" opposite means?`,
+    o: ["Jolly","Woeful","Cozy","Lithe","Shrill"],
+    a: "b"
+  }
+];
+
+const TOTAL = QUESTIONS.length;
+document.getElementById('qTotal').textContent = TOTAL;
+
+let state = {
+  currentIndex: 0,
+  answers: Array(TOTAL).fill(null), // store 'a'..'e' or null
+  student: { name: '', kelas: '', jurusan: '' },
+  timerLeft: 30*60  // seconds
+};
+
+// DOM refs
+const inputName = document.getElementById('inputName');
+const inputClass = document.getElementById('inputClass');
+const inputMajor = document.getElementById('inputMajor');
+const btnStart = document.getElementById('btnStart');
+const examArea = document.getElementById('examArea');
+const questionText = document.getElementById('questionText');
+const choicesArea = document.getElementById('choicesArea');
+const qIndexSpan = document.getElementById('qIndex');
+const progressBar = document.getElementById('progressBar');
+const timerSpan = document.getElementById('timer');
+const prevBtn = document.getElementById('prevBtn');
+const nextBtn = document.getElementById('nextBtn');
+const saveBtn = document.getElementById('saveBtn');
+const resultArea = document.getElementById('resultArea');
+const resName = document.getElementById('resName');
+const resClass = document.getElementById('resClass');
+const resMajor = document.getElementById('resMajor');
+const resCorrect = document.getElementById('resCorrect');
+const resWrong = document.getElementById('resWrong');
+const resScore = document.getElementById('resScore');
+const btnPdf = document.getElementById('btnPdf');
+const btnWA = document.getElementById('btnWA');
+const btnRestart = document.getElementById('btnRestart');
+const identitasCard = document.getElementById('identitasCard');
+
+let timerInterval = null;
+
+// helper: load used names
+function getUsedNames(){
+  try{
+    return JSON.parse(localStorage.getItem('sks_used_names')||'[]');
+  }catch(e){ return []; }
+}
+function addUsedName(name){
+  const arr = getUsedNames();
+  arr.push(name);
+  localStorage.setItem('sks_used_names', JSON.stringify(arr));
+}
+
+// SweetAlert2 welcome message (uses student's name)
+function showWelcomeMessage(student, callback){
+  Swal.fire({
+    title: `Hai ${escapeHtml(student.name)} 💕`,
+    html: `
+      <div style="text-align:left">
+        <p>Semangat ya mengerjakan ujiannya, <b>${escapeHtml(student.name)}</b>. Aku yakin kamu bisa ✨</p>
+        <p><small>Ingat: usaha baik hari ini adalah langkah kecil menuju mimpi besar. ❤️</small></p>
+      </div>
+    `,
+    confirmButtonText: 'Siap, mulai yuk!',
+    allowOutsideClick: false,
+    backdrop: true
+  }).then(()=> {
+    if (typeof callback === 'function') callback();
+  });
+}
+
+// SweetAlert2 closing message with confetti
+function showClosingMessage(student, score, callback){
+  Swal.fire({
+    title: `Good job ${escapeHtml(student.name)}! 🌟`,
+    html: `
+      <div style="text-align:left">
+        <p>Ujiannya sudah selesai ya, <b>${escapeHtml(student.name)}</b>. Kamu hebat banget sudah berusaha sampai akhir 💕</p>
+        <p>Nilai kamu: <b>${Number(score).toFixed(2)}</b></p>
+        <p><small>Ingat, nilai bukan segalanya, yang penting kamu terus berusaha dan semangat. ❤️</small></p>
+      </div>
+    `,
+    confirmButtonText: "Terima kasih 💖",
+    allowOutsideClick: false,
+    backdrop: true,
+    didOpen: () => {
+      // small confetti burst
+      try {
+        confetti({
+          particleCount: 120,
+          spread: 70,
+          origin: { y: 0.4 }
+        });
+      } catch (e) {
+        // confetti lib may fail on some environments — ignore
+        console.warn('confetti failed', e);
+      }
+    }
+  }).then(()=> {
+    if (typeof callback === 'function') callback();
+  });
+}
+
+// escape html helper to avoid injection in swal
+function escapeHtml(str){
+  if(!str) return '';
+  return String(str).replace(/[&<>"'`=\/]/g, function(s) {
+    return ({
+      '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','/':'&#x2F;','`':'&#x60;','=':'&#x3D;'
+    })[s];
+  });
+}
+
+// start button
+btnStart.addEventListener('click', ()=>{
+  const name = inputName.value.trim();
+  const kelas = inputClass.value.trim();
+  const jurusan = inputMajor.value.trim();
+  if(!name || !kelas || !jurusan){
+    Swal.fire({ icon:'warning', text:'Semua identitas wajib diisi!' });
+    return;
+  }
+  const used = getUsedNames();
+  if(used.includes(name)){
+    Swal.fire({ icon:'error', text:'Nama ini sudah pernah digunakan. Gunakan nama lain.' });
+    return;
+  }
+
+  state.student.name = name;
+  state.student.kelas = kelas;
+  state.student.jurusan = jurusan;
+  addUsedName(name);
+
+  // hide identitas, show exam *after* welcome modal confirmation
+  showWelcomeMessage(state.student, () => {
+    identitasCard.classList.add('d-none');
+    examArea.classList.remove('d-none');
+    renderQuestion(0);
+    startTimer();
+  });
+});
+
+// render a question by index
+function renderQuestion(index){
+  if(index < 0) index = 0;
+  if(index >= TOTAL) index = TOTAL-1;
+  state.currentIndex = index;
+  const item = QUESTIONS[index];
+  qIndexSpan.textContent = index+1;
+  questionText.innerHTML = `<div class="small-muted mb-1">Soal ${index+1}</div><div>${item.q}</div>`;
+  choicesArea.innerHTML = '';
+
+  // build choices
+  const letters = ['a','b','c','d','e'];
+  item.o.forEach((opt, j) => {
+    const letter = letters[j];
+    const checked = (state.answers[index] === letter) ? 'checked' : '';
+    const choiceHtml = `
+      <label class="choice-btn d-flex align-items-center" for="opt_${index}_${letter}">
+        <input type="radio" name="choice" id="opt_${index}_${letter}" value="${letter}" ${checked} />
+        <div>
+          <div><b>${letter}.</b> ${opt}</div>
+        </div>
+      </label>
+    `;
+    choicesArea.insertAdjacentHTML('beforeend', choiceHtml);
+  });
+
+  // progress
+  const pct = Math.round(((index)/ (TOTAL-1)) * 100);
+  progressBar.style.width = `${pct}%`;
+
+  // prev/next visibility
+  prevBtn.style.visibility = (index === 0) ? 'hidden' : 'visible';
+  nextBtn.textContent = (index === TOTAL-1) ? 'Selesai' : 'Lanjut';
+}
+
+// save current selected
+saveBtn.addEventListener('click', ()=>{
+  const sel = document.querySelector('input[name="choice"]:checked');
+  if(sel){
+    state.answers[state.currentIndex] = sel.value;
+    // optional feedback
+    Swal.fire({ icon:'success', toast:true, position:'top-end', showConfirmButton:false, timer:900, title:'Pilihan tersimpan' });
+  } else {
+    Swal.fire({ icon:'info', toast:true, position:'top-end', showConfirmButton:false, timer:900, title:'Belum memilih jawaban' });
+  }
+});
+
+// next button
+nextBtn.addEventListener('click', ()=>{
+  // auto-save current selection
+  const sel = document.querySelector('input[name="choice"]:checked');
+  if(sel) state.answers[state.currentIndex] = sel.value;
+
+  if(state.currentIndex === TOTAL-1){
+    // last: submit
+    confirmSubmit();
+    return;
+  }
+  renderQuestion(state.currentIndex + 1);
+});
+
+// prev button
+prevBtn.addEventListener('click', ()=>{
+  // auto-save
+  const sel = document.querySelector('input[name="choice"]:checked');
+  if(sel) state.answers[state.currentIndex] = sel.value;
+  renderQuestion(state.currentIndex - 1);
+});
+
+// timer functions
+function formatTime(sec){
+  const m = Math.floor(sec/60);
+  const s = sec%60;
+  return `${m}:${s<10?'0':''}${s}`;
+}
+function startTimer(){
+  updateTimerDisplay();
+  timerInterval = setInterval(()=>{
+    state.timerLeft--;
+    if(state.timerLeft <= 0){
+      clearInterval(timerInterval);
+      state.timerLeft = 0;
+      updateTimerDisplay();
+      Swal.fire({ icon:'info', title:'Waktu habis', text:'Waktu ujian telah habis. Jawaban akan dikumpulkan.' });
+      submitExam();
+    } else {
+      updateTimerDisplay();
+    }
+  },1000);
+}
+function updateTimerDisplay(){
+  timerSpan.textContent = formatTime(state.timerLeft);
+}
+
+// confirm submit
+function confirmSubmit(){
+  Swal.fire({
+    title: 'Kumpulkan jawaban?',
+    text: 'Setelah dikumpulkan, tidak bisa mengubah jawaban.',
+    icon: 'question',
+    showCancelButton: true,
+    confirmButtonText: 'Kumpulkan',
+    cancelButtonText: 'Batal'
+  }).then(result=>{
+    if(result.isConfirmed){
+      submitExam();
+    }
+  });
+}
+
+// compute results and show
+function submitExam(){
+  clearInterval(timerInterval);
+  // ensure latest selection saved
+  const sel = document.querySelector('input[name="choice"]:checked');
+  if(sel) state.answers[state.currentIndex] = sel.value;
+
+  // count benar & salah
+  let correct = 0, wrong = 0, totalScore = 0;
+  for(let i=0;i<TOTAL;i++){
+    const ans = state.answers[i];
+    if(ans === null) continue; // unanswered not counted
+    if(ans === QUESTIONS[i].a) {
+      correct++;
+      totalScore += 20;
+    } else {
+      wrong++;
+      totalScore += 5.5;
+    }
+  }
+
+  // show results
+  examArea.classList.add('d-none');
+  resultArea.classList.remove('d-none');
+  resName.textContent = state.student.name;
+  resClass.textContent = state.student.kelas;
+  resMajor.textContent = state.student.jurusan;
+  resCorrect.textContent = correct;
+  resWrong.textContent = wrong;
+  resScore.textContent = totalScore.toFixed(2);
+
+  // store last result optionally (localStorage)
+  const history = JSON.parse(localStorage.getItem('sks_results')||'[]');
+  history.push({
+    name: state.student.name,
+    kelas: state.student.kelas,
+    jurusan: state.student.jurusan,
+    correct, wrong, score: totalScore.toFixed(2),
+    timestamp: new Date().toISOString()
+  });
+  localStorage.setItem('sks_results', JSON.stringify(history));
+
+  // show closing romantic message with confetti, then open WhatsApp
+  showClosingMessage(state.student, totalScore, () => {
+    openWhatsApp(correct, wrong, totalScore);
+  });
+}
+
+// WhatsApp
+function openWhatsApp(correct, wrong, totalScore){
+  // EDIT nomor tujuan di sini:
+  const nomorWA = "6281282002785"; // <-- ganti nomor tujuan (format: 62...)
+  const message =
+    `aa aku udah ngerjain soalnya hehe\n` +
+    `Nama : ${state.student.name}\n` +
+    `Jurusan : ${state.student.jurusan}\n` +
+    `Kelas : ${state.student.kelas}\n` +
+    `Jawaban benar : ${correct}\n` +
+    `Jawaban salah : ${wrong}\n` +
+    `Nilai total : ${totalScore.toFixed(2)}`;
+
+  const url = `https://wa.me/${nomorWA}?text=${encodeURIComponent(message)}`;
+  // open new tab (user must press send in WhatsApp)
+  window.open(url, '_blank');
+}
+
+// PDF download
+btnPdf.addEventListener('click', ()=>{
+  generatePDF();
+});
+
+function generatePDF(){
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({
+    unit: 'pt',
+    format: 'a4'
+  });
+
+  const left = 40;
+  let y = 40;
+  doc.setFontSize(16);
+  doc.text('Hasil Ujian', left, y); y += 24;
+  doc.setFontSize(12);
+  doc.text(`Nama: ${state.student.name}`, left, y); y += 18;
+  doc.text(`Kelas: ${state.student.kelas}`, left, y); y += 18;
+  doc.text(`Jurusan: ${state.student.jurusan}`, left, y); y += 18;
+
+  doc.text(`Benar: ${resCorrect.textContent}`, left, y); y += 18;
+  doc.text(`Salah: ${resWrong.textContent}`, left, y); y += 18;
+  doc.text(`Nilai: ${resScore.textContent}`, left, y); y += 28;
+
+  // footer SKSv2 by Oski at bottom
+  const pageHeight = doc.internal.pageSize.height;
+  doc.setFontSize(10);
+  doc.text('SKSv2 by Oski', left, pageHeight - 30);
+
+  doc.save(`hasil_${state.student.name.replace(/\s+/g,'_')}.pdf`);
+}
+
+// send WA from result screen (resend)
+btnWA.addEventListener('click', ()=>{
+  const correct = Number(resCorrect.textContent) || 0;
+  const wrong = Number(resWrong.textContent) || 0;
+  const score = Number(resScore.textContent) || 0;
+  openWhatsApp(correct, wrong, score);
+});
+
+// restart (new attempt with different name)
+btnRestart.addEventListener('click', ()=>{
+  location.reload();
+});
+
+/* On load: try to restore in-progress answers from localStorage (optional)
+   We'll use a key composed from 'sks_draft_<name>' if you want to persist drafts per user.
+   For simplicity, not restoring here unless you implement later.
+*/
+
+// render first (disabled) to avoid blank
+renderQuestion(0);
+
+</script>
+</body>
+</html>
